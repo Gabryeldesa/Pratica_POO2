@@ -1,7 +1,9 @@
-package org.model;
+package org.DAO;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import org.model.JPAUtil;
+import org.model.Produto;
 
 import java.util.List;
 
