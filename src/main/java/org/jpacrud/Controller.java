@@ -2,160 +2,147 @@ package org.jpacrud;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.scene.control.Alert;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
+import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
-import org.dao.ProdutoDAO;
+import org.model.DAO;
 import org.model.Produto;
-import org.util.CsvUtil;
-
-import java.util.ArrayList;
 
 public class Controller {
 
-    // --- Vínculos com a Tela (FXML) ---
-    @FXML private TextField tfId;
     @FXML private TextField tfNome;
     @FXML private TextField tfPreco;
     @FXML private TextField tfQuantidade;
 
     @FXML private TableView<Produto> tabelaProdutos;
-
     @FXML private TableColumn<Produto, Long> colunaId;
     @FXML private TableColumn<Produto, String> colunaNome;
     @FXML private TableColumn<Produto, Double> colunaPreco;
     @FXML private TableColumn<Produto, Integer> colunaQuantidade;
 
-    // Lista que conecta os dados à tabela
-    private ObservableList<Produto> listaDeProdutos;
+    private ObservableList<Produto> lista;
+    private DAO dao = new DAO();
 
-    private ProdutoDAO dao = new ProdutoDAO();
-
-    // --- Método de Inicialização (Roda ao abrir a tela) ---
     @FXML
     public void initialize() {
-        // 1. Configurar as colunas para lerem os atributos da classe Produto
         colunaId.setCellValueFactory(new PropertyValueFactory<>("id"));
         colunaNome.setCellValueFactory(new PropertyValueFactory<>("nome"));
         colunaPreco.setCellValueFactory(new PropertyValueFactory<>("preco"));
         colunaQuantidade.setCellValueFactory(new PropertyValueFactory<>("quantidade"));
 
-        // 2. Inicializar a lista e ligar na tabela
-        listaDeProdutos = FXCollections.observableArrayList();
-        tabelaProdutos.setItems(listaDeProdutos);
+        // Formata o preço com duas casas decimais
+        colunaPreco.setCellFactory(tc -> new TableCell<Produto, Double>() {
+            @Override
+            protected void updateItem(Double preco, boolean empty) {
+                super.updateItem(preco, empty);
+                setText(empty ? null : String.format("R$ %.2f", preco));
+            }
+        });
 
-        // 3. (Opcional) Preencher os campos ao clicar numa linha da tabela
-        tabelaProdutos.getSelectionModel().selectedItemProperty().addListener((obs, oldSelection, newSelection) -> {
-            if (newSelection != null) {
-                preencherCampos(newSelection);
+        lista = FXCollections.observableArrayList(dao.listarTodos());
+        tabelaProdutos.setItems(lista);
+
+        tabelaProdutos.getSelectionModel().selectedItemProperty().addListener((obs, old, novo) -> {
+            if (novo != null) {
+                preencherCampos(novo);
             }
         });
     }
 
-    // --- Ações dos Botões ---
+    private void preencherCampos(Produto p) {
+        tfNome.setText(p.getNome());
+        tfPreco.setText(String.valueOf(p.getPreco()));
+        tfQuantidade.setText(String.valueOf(p.getQuantidade()));
+    }
 
     @FXML
-    void onAdicionar(ActionEvent event) {
+    public void onAdicionar() {
         try {
-            // Captura dados
-            String nome = tfNome.getText();
-            double preco = Double.parseDouble(tfPreco.getText());
-            int qtd = Integer.parseInt(tfQuantidade.getText());
+            if (!validarCampos()) return;
 
-            // Cria novo produto (Simulando ID aleatório)
-            Produto novoProduto = new Produto(null, nome, preco, qtd);
-            dao.cadastrar(novoProduto); // O ‘ID’ é gerado aqui pelo Banco aleatóriamente
+            Produto novo = new Produto(
+                    tfNome.getText(),
+                    Double.valueOf(tfPreco.getText()),
+                    Integer.valueOf(tfQuantidade.getText())
+            );
 
-            // Adiciona na lista (A tabela atualiza sozinha)
-            listaDeProdutos.add(novoProduto);
+            dao.salvar(novo);
+            lista.add(novo);
+            limpar();
 
-            // Salva a lista atualizada no CSV
-            CsvUtil.salvarCsv(new ArrayList<>(listaDeProdutos));
-
-            // TODO: Aqui entraria o código JPA: dao.salvar(novoProduto);
-
-            limparCampos();
         } catch (Exception e) {
-            e.printStackTrace(); // ←-- O COMANDO MÁGICO QUE MOSTRA O ERRO VERMELHO NO CONSOLE
-
-            mostrarAlerta("Erro Crítico", "Ocorreu um erro: " + e.getMessage());
+            erro("Erro ao adicionar: " + e.getMessage());
         }
     }
 
     @FXML
-    void onAtualizar(ActionEvent event) {
-        Produto produtoSelecionado = tabelaProdutos.getSelectionModel().getSelectedItem();
+    public void onAtualizar() {
+        Produto selecionado = tabelaProdutos.getSelectionModel().getSelectedItem();
+        if (selecionado == null) {
+            erro("Selecione um produto!");
+            return;
+        }
 
-        if (produtoSelecionado != null) {
-            // Atualiza os dados do objeto selecionado
-            produtoSelecionado.setNome(tfNome.getText());
-            produtoSelecionado.setPreco(Double.parseDouble(tfPreco.getText()));
-            produtoSelecionado.setQuantidade(Integer.parseInt(tfQuantidade.getText()));
+        try {
+            if (!validarCampos()) return;
 
-            // Atualiza no banco de Dados
-            dao.atualizar(produtoSelecionado);
+            selecionado.setNome(tfNome.getText());
+            selecionado.setPreco(Double.valueOf(tfPreco.getText()));
+            selecionado.setQuantidade(Integer.valueOf(tfQuantidade.getText()));
 
-            // Força a tabela a atualizar visualmente
+            dao.atualizar(selecionado);
             tabelaProdutos.refresh();
+            limpar();  // Limpa os campos após atualizar
 
-            // Salva a lista atualizada no CSV
-            CsvUtil.salvarCsv(new ArrayList<>(listaDeProdutos));
-
-            // TODO: Aqui entraria o código JPA: dao.atualizar(produtoSelecionado);
-
-            limparCampos();
-        } else {
-            mostrarAlerta("Atenção", "Selecione um produto na tabela para atualizar.");
+        } catch (Exception e) {
+            erro("Erro ao atualizar: " + e.getMessage());
         }
     }
 
     @FXML
-    void onExcluir(ActionEvent event) {
-        Produto produtoSelecionado = tabelaProdutos.getSelectionModel().getSelectedItem();
+    public void onExcluir() {
+        Produto selecionado = tabelaProdutos.getSelectionModel().getSelectedItem();
+        if (selecionado == null) {
+            erro("Selecione um produto!");
+            return;
+        }
 
-        if (produtoSelecionado != null) {
-            listaDeProdutos.remove(produtoSelecionado);
+        try {
+            dao.excluir(selecionado);
+            lista.remove(selecionado);
+            limpar();  // Limpa os campos após excluir
 
-            dao.remover(produtoSelecionado);
-            // Exclui a lista atualizada no CSV
-            CsvUtil.salvarCsv(new ArrayList<>(listaDeProdutos));
-
-            // TODO: Aqui entraria o código JPA: dao.remover(produtoSelecionado);
-
-            limparCampos();
-        } else {
-            mostrarAlerta("Atenção", "Selecione um produto para excluir.");
+        } catch (Exception e) {
+            erro("Erro ao excluir: " + e.getMessage());
         }
     }
 
-    // --- Métodos Auxiliares ---
-
-    private void limparCampos() {
-        tfId.clear();
+    private void limpar() {
         tfNome.clear();
         tfPreco.clear();
         tfQuantidade.clear();
         tabelaProdutos.getSelectionModel().clearSelection();
     }
 
-    private void preencherCampos(Produto produto) {
-        tfId.setText(String.valueOf(produto.getId()));
-        tfNome.setText(produto.getNome());
-        tfPreco.setText(String.valueOf(produto.getPreco()));
-        tfQuantidade.setText(String.valueOf(produto.getQuantidade()));
+    private void erro(String msg) {
+        Alert a = new Alert(Alert.AlertType.ERROR);
+        a.setHeaderText(null);
+        a.setContentText(msg);
+        a.show();
     }
 
-    private void mostrarAlerta(String titulo, String mensagem) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle(titulo);
-        alert.setHeaderText(null);
-        alert.setContentText(mensagem);
-        alert.showAndWait();
+    private boolean validarCampos() {
+        if (tfNome.getText().isEmpty() || tfPreco.getText().isEmpty() || tfQuantidade.getText().isEmpty()) {
+            erro("Preencha todos os campos!");
+            return false;
+        }
+        try {
+            Double.parseDouble(tfPreco.getText());
+            Integer.parseInt(tfQuantidade.getText());
+        } catch (NumberFormatException e) {
+            erro("Preço ou quantidade inválidos!");
+            return false;
+        }
+        return true;
     }
-
-
 }
